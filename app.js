@@ -19,6 +19,8 @@ let db = null;
 let channel = null;
 let paymentMode = "custom";
 let itemCounter = 0;
+let realtimeRefreshTimer = null;
+let loadOrdersRequest = 0;
 
 const modal = $("modal");
 
@@ -149,7 +151,7 @@ function addItem(item = null) {
                 <label>
                     Type
                     <select class="item-type" required>
-                        <option value="Single" ${selectedType === "Single" ? "selected" : ""}>Single — ₱85</option>
+                        <option value="Single" ${selectedType === "Single" ? "selected" : ""}>Solo — ₱85</option>
                         <option value="Duo" ${selectedType === "Duo" ? "selected" : ""}>Duo — ₱160</option>
                         <option value="Quadro" ${selectedType === "Quadro" ? "selected" : ""}>Quadro — ₱300</option>
                         <option value="Crinkles (15pcs)" ${selectedType === "Crinkles (15pcs)" ? "selected" : ""}>Crinkles (15pcs) — ₱140</option>
@@ -406,7 +408,7 @@ function getProductionDate(deliveryDate) {
         return null;
     }
 
-    // UTC arithmetic prevents timezone-related date shifts.
+    // One day before delivery.
     const date = new Date(Date.UTC(
         parts[0],
         parts[1] - 1,
@@ -434,25 +436,48 @@ function getPiecesPerOrder(type) {
     return pieces[normalizedType] || 1;
 }
 
-function getOrderQuantity(order) {
+// Get separate Brookie and Crinkles quantities.
+function getProductionBreakdown(order) {
     const items = getItems(order);
 
-    if (items.length) {
-        // Each item's quantity is the number of packs/orders.
-        // Multiply it by the pieces included in that product type.
-        return items.reduce((sum, item) => {
-            const packQuantity = Math.max(0, Number(item.quantity) || 0);
-            const piecesPerPack = getPiecesPerOrder(item.type);
+    const result = {
+        brookie: 0,
+        crinkles: 0
+    };
 
-            return sum + (packQuantity * piecesPerPack);
-        }, 0);
+    function addItem(type, quantity) {
+        const normalizedType = String(type || "")
+            .trim()
+            .toLowerCase();
+
+        const packQuantity = Math.max(
+            0,
+            Number(quantity) || 0
+        );
+
+        if (packQuantity <= 0) return;
+
+        const pieces = getPiecesPerOrder(type);
+
+        if (normalizedType.includes("crinkles")) {
+            result.crinkles += packQuantity * pieces;
+        } else if (
+            ["single", "solo", "duo", "quadro"].includes(normalizedType)
+        ) {
+            result.brookie += packQuantity * pieces;
+        }
     }
 
-    // Fallback for older orders without order_items records.
-    const packQuantity = Math.max(0, Number(order.quantity) || 0);
-    const piecesPerPack = getPiecesPerOrder(order.type);
+    if (items.length) {
+        items.forEach(item => {
+            addItem(item.type, item.quantity);
+        });
+    } else {
+        // Fallback for older orders without order_items.
+        addItem(order.type, order.quantity);
+    }
 
-    return packQuantity * piecesPerPack;
+    return result;
 }
 
 function renderProductionSchedule() {
@@ -465,55 +490,107 @@ function renderProductionSchedule() {
     orders.forEach(order => {
         const productionDate = getProductionDate(order.delivery_date);
 
-        // Show only today's and future production dates.
+        // Show today's and future production dates only.
         if (!productionDate || productionDate < today) return;
 
-        const quantity = getOrderQuantity(order);
-        if (quantity <= 0) return;
+        const breakdown = getProductionBreakdown(order);
 
-        schedule.set(
-            productionDate,
-            (schedule.get(productionDate) || 0) + quantity
-        );
+        if (
+            breakdown.brookie <= 0 &&
+            breakdown.crinkles <= 0
+        ) {
+            return;
+        }
+
+        if (!schedule.has(productionDate)) {
+            schedule.set(productionDate, {
+                brookie: 0,
+                crinkles: 0
+            });
+        }
+
+        const daily = schedule.get(productionDate);
+
+        daily.brookie += breakdown.brookie;
+        daily.crinkles += breakdown.crinkles;
     });
 
     const entries = [...schedule.entries()]
-        .sort(([dateA], [dateB]) => dateA.localeCompare(dateB));
+        .sort(([dateA], [dateB]) =>
+            dateA.localeCompare(dateB)
+        );
 
     if (!entries.length) {
         container.innerHTML = `
             <div class="production-empty">
                 <span class="production-empty-icon">🍪</span>
                 <b>No upcoming production</b>
-                <small>Orders with delivery dates will appear here one day before delivery.</small>
+                <small>
+                    Orders with delivery dates will appear here
+                    one day before delivery.
+                </small>
             </div>
         `;
         return;
     }
 
-    container.innerHTML = entries.map(([productionDate, quantity]) => {
-        const [year, month, day] = productionDate.split("-").map(Number);
-        const delivery = new Date(Date.UTC(year, month - 1, day + 1));
+    container.innerHTML = entries.map(
+        ([productionDate, quantity]) => {
 
-        const deliveryDate = [
-            delivery.getUTCFullYear(),
-            String(delivery.getUTCMonth() + 1).padStart(2, "0"),
-            String(delivery.getUTCDate()).padStart(2, "0")
-        ].join("-");
+            const [year, month, day] =
+                productionDate.split("-").map(Number);
 
-        return `
-            <div class="production-row">
-                <div class="production-date-info">
-                    <b>${safe(formatDate(productionDate))}</b>
-                    <small>For delivery on ${safe(formatDate(deliveryDate))}</small>
+            const delivery = new Date(
+                Date.UTC(year, month - 1, day + 1)
+            );
+
+            const deliveryDate = [
+                delivery.getUTCFullYear(),
+                String(delivery.getUTCMonth() + 1).padStart(2, "0"),
+                String(delivery.getUTCDate()).padStart(2, "0")
+            ].join("-");
+
+            return `
+                <div class="production-row production-row-breakdown">
+
+                    <div class="production-date-info">
+                        <b>${safe(formatDate(productionDate))}</b>
+                        <small>
+                            For delivery on ${safe(formatDate(deliveryDate))}
+                        </small>
+                    </div>
+
+                    <div class="production-breakdown">
+
+                        <div class="production-product brookie-card">
+                            <span class="production-product-name">
+                                🍪 Brookie
+                            </span>
+
+                            <strong>
+                                ${quantity.brookie.toLocaleString("en-PH")}
+                            </strong>
+
+                            <small>pcs</small>
+                        </div>
+
+                        <div class="production-product crinkles-card">
+                            <span class="production-product-name">
+                                🍫 Crinkles
+                            </span>
+
+                            <strong>
+                                ${quantity.crinkles.toLocaleString("en-PH")}
+                            </strong>
+
+                            <small>pcs</small>
+                        </div>
+
+                    </div>
                 </div>
-                <div class="production-quantity">
-                    <strong>${quantity.toLocaleString("en-PH")}</strong>
-                    <span>pcs to make</span>
-                </div>
-            </div>
-        `;
-    }).join("");
+            `;
+        }
+    ).join("");
 }
 
 // ==========================================
@@ -559,8 +636,7 @@ function render() {
     $("sales").textContent = money(totalSales);
     $("unpaid").textContent = money(unpaidAmount);
 
-    // Group all order quantities by the day before delivery.
-    // Payment status does not affect production quantities.
+    // Refresh production schedule.
     renderProductionSchedule();
 
     // TABLE
@@ -713,10 +789,15 @@ function openForm(order = null) {
 async function loadOrders() {
     if (!db) return;
 
+    const requestId = ++loadOrdersRequest;
+
     const { data, error } = await db
         .from("orders")
         .select("*, order_items(*)")
         .order("created_at", { ascending: false });
+
+    // Ignore an older request if a newer refresh has already started.
+    if (requestId !== loadOrdersRequest) return;
 
     if (error) {
         connection("Database error: " + error.message, "err");
@@ -725,13 +806,24 @@ async function loadOrders() {
     }
 
     orders = data || [];
-
     render();
 
     connection(
         "● Connected · Cloud data is up to date",
         "ok"
     );
+}
+
+// Debounce related Realtime events.
+function scheduleRealtimeRefresh() {
+    if (realtimeRefreshTimer) {
+        clearTimeout(realtimeRefreshTimer);
+    }
+
+    realtimeRefreshTimer = setTimeout(() => {
+        realtimeRefreshTimer = null;
+        loadOrders();
+    }, 1000);
 }
 
 // ==========================================
@@ -798,7 +890,7 @@ async function start() {
                 schema: "public",
                 table: "orders"
             },
-            () => loadOrders()
+            () => scheduleRealtimeRefresh()
         )
         .on(
             "postgres_changes",
@@ -807,12 +899,23 @@ async function start() {
                 schema: "public",
                 table: "order_items"
             },
-            () => loadOrders()
+            () => scheduleRealtimeRefresh()
         )
         .subscribe(status => {
+            if (status === "SUBSCRIBED") {
+                connection(
+                    "● Connected · Live updates enabled",
+                    "ok"
+                );
+
+                scheduleRealtimeRefresh();
+                return;
+            }
+
             if (
                 status === "CHANNEL_ERROR" ||
-                status === "TIMED_OUT"
+                status === "TIMED_OUT" ||
+                status === "CLOSED"
             ) {
                 connection(
                     "Realtime connection interrupted. Refresh to reconnect.",
