@@ -375,6 +375,148 @@ $("customPayment").onclick = () => {
 };
 
 // ==========================================
+// PRODUCTION SCHEDULE
+// ==========================================
+
+function toLocalDateKey(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+function getProductionDate(deliveryDate) {
+    if (!deliveryDate) return null;
+
+    const parts = String(deliveryDate)
+        .slice(0, 10)
+        .split("-")
+        .map(Number);
+
+    if (
+        parts.length !== 3 ||
+        parts.some(value => !Number.isFinite(value)) ||
+        !parts[0] ||
+        parts[1] < 1 ||
+        parts[1] > 12 ||
+        parts[2] < 1 ||
+        parts[2] > 31
+    ) {
+        return null;
+    }
+
+    // UTC arithmetic prevents timezone-related date shifts.
+    const date = new Date(Date.UTC(
+        parts[0],
+        parts[1] - 1,
+        parts[2] - 1
+    ));
+
+    return [
+        date.getUTCFullYear(),
+        String(date.getUTCMonth() + 1).padStart(2, "0"),
+        String(date.getUTCDate()).padStart(2, "0")
+    ].join("-");
+}
+
+function getPiecesPerOrder(type) {
+    const normalizedType = String(type || "").trim().toLowerCase();
+
+    const pieces = {
+        single: 1,
+        solo: 1,
+        duo: 2,
+        quadro: 4,
+        "crinkles (15pcs)": 15
+    };
+
+    return pieces[normalizedType] || 1;
+}
+
+function getOrderQuantity(order) {
+    const items = getItems(order);
+
+    if (items.length) {
+        // Each item's quantity is the number of packs/orders.
+        // Multiply it by the pieces included in that product type.
+        return items.reduce((sum, item) => {
+            const packQuantity = Math.max(0, Number(item.quantity) || 0);
+            const piecesPerPack = getPiecesPerOrder(item.type);
+
+            return sum + (packQuantity * piecesPerPack);
+        }, 0);
+    }
+
+    // Fallback for older orders without order_items records.
+    const packQuantity = Math.max(0, Number(order.quantity) || 0);
+    const piecesPerPack = getPiecesPerOrder(order.type);
+
+    return packQuantity * piecesPerPack;
+}
+
+function renderProductionSchedule() {
+    const container = $("productionSchedule");
+    if (!container) return;
+
+    const today = toLocalDateKey(new Date());
+    const schedule = new Map();
+
+    orders.forEach(order => {
+        const productionDate = getProductionDate(order.delivery_date);
+
+        // Show only today's and future production dates.
+        if (!productionDate || productionDate < today) return;
+
+        const quantity = getOrderQuantity(order);
+        if (quantity <= 0) return;
+
+        schedule.set(
+            productionDate,
+            (schedule.get(productionDate) || 0) + quantity
+        );
+    });
+
+    const entries = [...schedule.entries()]
+        .sort(([dateA], [dateB]) => dateA.localeCompare(dateB));
+
+    if (!entries.length) {
+        container.innerHTML = `
+            <div class="production-empty">
+                <span class="production-empty-icon">🍪</span>
+                <b>No upcoming production</b>
+                <small>Orders with delivery dates will appear here one day before delivery.</small>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = entries.map(([productionDate, quantity]) => {
+        const [year, month, day] = productionDate.split("-").map(Number);
+        const delivery = new Date(Date.UTC(year, month - 1, day + 1));
+
+        const deliveryDate = [
+            delivery.getUTCFullYear(),
+            String(delivery.getUTCMonth() + 1).padStart(2, "0"),
+            String(delivery.getUTCDate()).padStart(2, "0")
+        ].join("-");
+
+        return `
+            <div class="production-row">
+                <div class="production-date-info">
+                    <b>${safe(formatDate(productionDate))}</b>
+                    <small>For delivery on ${safe(formatDate(deliveryDate))}</small>
+                </div>
+                <div class="production-quantity">
+                    <strong>${quantity.toLocaleString("en-PH")}</strong>
+                    <span>pcs to make</span>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+// ==========================================
 // RENDER ORDERS
 // ==========================================
 
@@ -416,6 +558,10 @@ function render() {
     $("qtysum").textContent = money(paidAmount);
     $("sales").textContent = money(totalSales);
     $("unpaid").textContent = money(unpaidAmount);
+
+    // Group all order quantities by the day before delivery.
+    // Payment status does not affect production quantities.
+    renderProductionSchedule();
 
     // TABLE
 
