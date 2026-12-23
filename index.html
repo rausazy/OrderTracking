@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Order Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+<header>
+  <div><p class="eyebrow">ORDER MANAGEMENT</p><h1>Order Tracker</h1><p class="muted">Manage customer orders in one place.</p></div>
+  <div class="head-actions"><button id="themeToggle" class="secondary" aria-label="Toggle theme">☀️ Light</button><button id="add" class="primary">＋ New Order</button></div>
+</header>
+<div id="connection" class="connection">Connecting to cloud database…</div>
+<section class="stats">
+  <article><span>Total Orders</span><b id="count">0</b></article>
+  <article><span>Total Quantity</span><b id="qtysum">0</b></article>
+  <article><span>Total Sales</span><b id="sales">₱0.00</b></article>
+  <article><span>Unpaid Amount</span><b id="unpaid">₱0.00</b></article>
+</section>
+<section class="panel">
+  <div class="sectionhead"><div><h2>Orders</h2><p class="muted">Shared cloud order list</p></div><button id="export" class="secondary">Export CSV</button></div>
+  <div class="toolbar"><input id="search" placeholder="Search customer or order no." aria-label="Search orders"><select id="filter" aria-label="Filter payment status"><option>All</option><option>Paid</option><option>Unpaid</option><option>Partial</option></select></div>
+  <div class="tablewrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Type</th><th>Qty</th><th>Unit Price</th><th>Total</th><th>Payment</th><th></th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty"><b>No orders yet</b><p>Add your first customer order to get started.</p><button class="primary" id="emptyAdd">＋ Add an Order</button></div></div>
+</section>
+<p class="footnote">☁️ Cloud synced · Changes appear on connected devices</p>
+</main>
+<dialog id="modal"><form id="form">
+  <div class="modalhead"><div><p class="eyebrow">ORDER DETAILS</p><h2 id="formtitle">Add New Order</h2></div><button type="button" id="close" class="x">✕</button></div>
+  <input id="editid" type="hidden">
+  <label>Customer Name<input id="customer" required maxlength="80" placeholder="Enter customer name"></label>
+  <div class="formrow"><label>Type<select id="type"><option value="Single">Single — ₱85</option><option value="Duo">Duo — ₱160</option><option value="Quadro">Quadro — ₱300</option></select></label><label>Quantity<input id="quantity" type="number" min="1" step="1" value="1" required></label></div>
+  <div class="preview"><span>Unit price</span><b id="unit">₱85.00</b><span>Order total</span><b id="total">₱85.00</b></div>
+  <label>Payment Status<select id="status"><option>Unpaid</option><option>Paid</option><option>Partial</option></select></label>
+  <label>Notes <small>(optional)</small><textarea id="notes" rows="2" placeholder="Additional details..."></textarea></label>
+  <div class="actions"><button type="button" id="cancel" class="secondary">Cancel</button><button class="primary" id="save">Save Order</button></div>
+</form></dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script><script src="app.js"></script>
+</body></html>
