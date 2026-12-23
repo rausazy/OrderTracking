@@ -282,6 +282,56 @@ button:disabled {
   font-size: 11px;
 }
 
+/* PRODUCTION PRODUCT BREAKDOWN */
+
+.production-row-breakdown {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.production-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.production-product {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.brookie-card {
+  background: #fff1e6;
+  color: #9a4d20;
+}
+
+.crinkles-card {
+  background: #f0eafe;
+  color: #6941a5;
+}
+
+.production-product-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.production-product strong {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.production-product small {
+  font-size: 11px;
+  opacity: .75;
+}
+
 .production-quantity {
   text-align: right;
   white-space: nowrap;
@@ -1193,6 +1243,18 @@ input[type="date"] {
   .production-tag {
     font-size: 9px;
     padding: 6px 8px;
+  }
+
+  .production-breakdown {
+    gap: 8px;
+  }
+
+  .production-product {
+    padding: 11px;
+  }
+
+  .production-product strong {
+    font-size: 23px;
   }
 }
 
