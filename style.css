@@ -308,13 +308,13 @@ button:disabled {
 }
 
 .brookie-card {
-  background: #fff1e6;
-  color: #9a4d20;
+  background: var(--soft);
+  color: var(--text);
 }
 
 .crinkles-card {
-  background: #f0eafe;
-  color: #6941a5;
+  background: var(--soft);
+  color: var(--text);
 }
 
 .production-product-name {
@@ -325,11 +325,13 @@ button:disabled {
 .production-product strong {
   font-size: 26px;
   line-height: 1.2;
+  color: var(--text);
 }
 
 .production-product small {
   font-size: 11px;
-  opacity: .75;
+  color: var(--muted);
+  opacity: 1;
 }
 
 .production-quantity {
