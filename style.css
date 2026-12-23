@@ -222,6 +222,111 @@ button:disabled {
   letter-spacing: -.5px;
 }
 
+/* PRODUCTION SCHEDULE */
+
+.production-panel {
+  margin-bottom: 20px;
+}
+
+.production-tag {
+  background: var(--soft);
+  color: var(--success);
+  padding: 7px 11px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+.production-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.production-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 15px 17px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  transition: border-color .2s ease, transform .2s ease;
+}
+
+.production-row:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.production-date-info {
+  min-width: 0;
+}
+
+.production-date-info b,
+.production-date-info small {
+  display: block;
+}
+
+.production-date-info b {
+  font-size: 14px;
+  margin-bottom: 5px;
+  color: var(--text);
+}
+
+.production-date-info small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.production-quantity {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.production-quantity strong {
+  display: block;
+  font-size: 25px;
+  color: var(--success);
+  line-height: 1.2;
+}
+
+.production-quantity span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.production-empty {
+  text-align: center;
+  padding: 25px 12px;
+  color: var(--muted);
+}
+
+.production-empty b,
+.production-empty small {
+  display: block;
+}
+
+.production-empty b {
+  color: var(--text);
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.production-empty small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.production-empty-icon {
+  display: block;
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
 /* ORDER PANEL */
 
 .panel {
@@ -990,6 +1095,10 @@ input[type="date"] {
   form {
     padding: 21px;
   }
+
+  .production-row {
+    padding: 13px;
+  }
 }
 
 /* SMALL MOBILE */
@@ -1063,6 +1172,27 @@ input[type="date"] {
 
   .balance-preview b {
     font-size: 13px;
+  }
+
+  .production-date-info b {
+    font-size: 12px;
+  }
+
+  .production-date-info small {
+    font-size: 10px;
+  }
+
+  .production-quantity strong {
+    font-size: 21px;
+  }
+
+  .production-quantity span {
+    font-size: 9px;
+  }
+
+  .production-tag {
+    font-size: 9px;
+    padding: 6px 8px;
   }
 }
 
