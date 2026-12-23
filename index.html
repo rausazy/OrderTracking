@@ -75,9 +75,9 @@
             <th>Order</th>
             <th>Customer</th>
             <th>Delivery Date</th>
-            <th>Type</th>
-            <th>Qty</th>
-            <th>Unit Price</th>
+            <th>Order Items</th>
+            <th>Subtotal</th>
+            <th>Discount</th>
             <th>Total</th>
             <th>Payment</th>
             <th>Actions</th>
@@ -124,29 +124,59 @@
       <input id="deliveryDate" type="date">
     </label>
 
-    <div class="formrow">
-      <label for="type">
-        Type
-        <select id="type">
-          <option value="Single">Single — ₱85</option>
-          <option value="Duo">Duo — ₱160</option>
-          <option value="Quadro">Quadro — ₱300</option>
-        </select>
-      </label>
-
-      <label for="quantity">
-        Quantity
-        <input id="quantity" type="number" min="1" step="1"
-          value="1" required>
-      </label>
+    <div class="items-heading">
+      <div>
+        <h3>Order Items</h3>
+        <small>Add one or more products for this customer.</small>
+      </div>
+      <span class="items-count" id="itemsCount">1 item</span>
     </div>
 
-    <div class="preview">
-      <span>Unit price</span>
-      <b id="unit">₱85.00</b>
-      <span>Order total</span>
-      <b id="total">₱85.00</b>
-    </div>
+    <div id="itemsContainer"></div>
+
+    <button type="button" id="addItem" class="add-item">
+      ＋ Add Another Item
+    </button>
+
+    <section class="summary-card">
+      <div class="summary-title">Order Summary</div>
+
+      <div class="summary-row">
+        <span>Subtotal</span>
+        <b id="subtotalPreview">₱0.00</b>
+      </div>
+
+      <div class="discount-box">
+        <div class="discount-heading">
+          <div>
+            <b>Discount</b>
+            <small>Optional discount for this order.</small>
+          </div>
+          <span class="discount-icon">%</span>
+        </div>
+
+        <div class="discount-controls">
+          <select id="discountType" aria-label="Discount type">
+            <option value="amount">Fixed amount (₱)</option>
+            <option value="percent">Percentage (%)</option>
+          </select>
+
+          <input id="discountValue" type="number"
+            min="0" step="0.01" value="0"
+            placeholder="0">
+        </div>
+
+        <div class="summary-row discount-result">
+          <span>Discount amount</span>
+          <b id="discountPreview">−₱0.00</b>
+        </div>
+      </div>
+
+      <div class="summary-total">
+        <span>Total after discount</span>
+        <b id="total">₱0.00</b>
+      </div>
+    </section>
 
     <label for="status">
       Payment Status
