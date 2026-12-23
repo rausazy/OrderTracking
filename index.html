@@ -4,288 +4,213 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
-  <meta name="description" content="A simple cloud-synced order management tracker.">
-
+  <meta name="description" content="A cloud-synced order management tracker.">
   <title>Order Tracker</title>
-
   <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
-  <main class="wrap">
+<main class="wrap">
 
-    <!-- HEADER -->
-    <header>
+  <header>
+    <div>
+      <p class="eyebrow">ORDER MANAGEMENT</p>
+      <h1>Order Tracker</h1>
+      <p class="muted">Manage customer orders in one place.</p>
+    </div>
+    <div class="head-actions">
+      <button type="button" id="themeToggle" class="secondary">☀️ Light</button>
+      <button type="button" id="add" class="primary">＋ New Order</button>
+    </div>
+  </header>
+
+  <div id="connection" class="connection" role="status">
+    Connecting to cloud database…
+  </div>
+
+  <section class="stats">
+    <article>
+      <span>Total Orders</span>
+      <b id="count">0</b>
+    </article>
+    <article>
+      <span>Paid Amount</span>
+      <b id="qtysum">₱0.00</b>
+    </article>
+    <article>
+      <span>Total Sales</span>
+      <b id="sales">₱0.00</b>
+    </article>
+    <article>
+      <span>Unpaid Balance</span>
+      <b id="unpaid">₱0.00</b>
+    </article>
+  </section>
+
+  <section class="panel">
+    <div class="sectionhead">
       <div>
-        <p class="eyebrow">ORDER MANAGEMENT</p>
-        <h1>Order Tracker</h1>
-        <p class="muted">Manage customer orders in one place.</p>
+        <h2>Orders</h2>
+        <p class="muted">Shared cloud order list</p>
       </div>
-
-      <div class="head-actions">
-        <button
-          type="button"
-          id="themeToggle"
-          class="secondary"
-          aria-label="Toggle theme"
-        >
-          ☀️ Light
-        </button>
-
-        <button type="button" id="add" class="primary">
-          ＋ New Order
-        </button>
-      </div>
-    </header>
-
-    <!-- DATABASE CONNECTION STATUS -->
-    <div
-      id="connection"
-      class="connection"
-      role="status"
-      aria-live="polite"
-    >
-      Connecting to cloud database…
+      <button type="button" id="export" class="secondary">Export CSV</button>
     </div>
 
-    <!-- DASHBOARD -->
-    <section class="stats">
-      <article>
-        <span>Total Orders</span>
-        <b id="count">0</b>
-      </article>
+    <div class="toolbar">
+      <input id="search" type="search"
+        placeholder="Search customer or order no."
+        aria-label="Search orders">
 
-      <article>
-        <span>Total Quantity</span>
-        <b id="qtysum">0</b>
-      </article>
+      <select id="filter" aria-label="Filter payment status">
+        <option value="All">All Status</option>
+        <option value="Paid">Paid</option>
+        <option value="Unpaid">Unpaid</option>
+        <option value="Partial">Partial</option>
+      </select>
+    </div>
 
-      <article>
-        <span>Total Sales</span>
-        <b id="sales">₱0.00</b>
-      </article>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Delivery Date</th>
+            <th>Type</th>
+            <th>Qty</th>
+            <th>Unit Price</th>
+            <th>Total</th>
+            <th>Payment</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
 
-      <article>
-        <span>Unpaid Amount</span>
-        <b id="unpaid">₱0.00</b>
-      </article>
-    </section>
-
-    <!-- ORDERS TABLE -->
-    <section class="panel">
-
-      <div class="sectionhead">
-        <div>
-          <h2>Orders</h2>
-          <p class="muted">Shared cloud order list</p>
-        </div>
-
-        <button type="button" id="export" class="secondary">
-          Export CSV
+      <div id="empty" class="empty">
+        <b>No orders yet</b>
+        <p>Add your first customer order to get started.</p>
+        <button type="button" class="primary" id="emptyAdd">
+          ＋ Add an Order
         </button>
       </div>
+    </div>
+  </section>
 
-      <!-- SEARCH AND FILTER -->
-      <div class="toolbar">
-        <input
-          id="search"
-          type="search"
-          placeholder="Search customer or order no."
-          aria-label="Search orders"
-        >
+  <p class="footnote">
+    ☁️ Cloud synced · Changes appear on connected devices
+  </p>
+</main>
 
-        <select id="filter" aria-label="Filter payment status">
-          <option value="All">All</option>
-          <option value="Paid">Paid</option>
-          <option value="Unpaid">Unpaid</option>
-          <option value="Partial">Partial</option>
-        </select>
+<dialog id="modal">
+  <form id="form">
+    <div class="modalhead">
+      <div>
+        <p class="eyebrow">ORDER DETAILS</p>
+        <h2 id="formtitle">Add New Order</h2>
       </div>
+      <button type="button" id="close" class="x" aria-label="Close">✕</button>
+    </div>
 
-      <!-- TABLE -->
-      <div class="tablewrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Order</th>
-              <th>Customer</th>
-              <th>Delivery Date</th>
-              <th>Type</th>
-              <th>Qty</th>
-              <th>Unit Price</th>
-              <th>Total</th>
-              <th>Payment</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
+    <input id="editid" type="hidden">
 
-          <tbody id="rows">
-          </tbody>
-        </table>
+    <label for="customer">
+      Customer Name
+      <input id="customer" type="text" required maxlength="80"
+        placeholder="Enter customer name" autocomplete="name">
+    </label>
 
-        <!-- EMPTY STATE -->
-        <div id="empty" class="empty">
-          <b>No orders yet</b>
-          <p>Add your first customer order to get started.</p>
+    <label for="deliveryDate">
+      Delivery Date
+      <input id="deliveryDate" type="date">
+    </label>
 
-          <button type="button" class="primary" id="emptyAdd">
-            ＋ Add an Order
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- FOOTER -->
-    <p class="footnote">
-      ☁️ Cloud synced · Changes appear on connected devices
-    </p>
-
-  </main>
-
-  <!-- ADD / EDIT ORDER MODAL -->
-  <dialog id="modal">
-    <form id="form">
-
-      <div class="modalhead">
-        <div>
-          <p class="eyebrow">ORDER DETAILS</p>
-          <h2 id="formtitle">Add New Order</h2>
-        </div>
-
-        <button
-          type="button"
-          id="close"
-          class="x"
-          aria-label="Close modal"
-        >
-          ✕
-        </button>
-      </div>
-
-      <!-- HIDDEN EDIT ID -->
-      <input id="editid" type="hidden">
-
-      <!-- CUSTOMER -->
-      <label for="customer">
-        Customer Name
-
-        <input
-          id="customer"
-          type="text"
-          required
-          maxlength="80"
-          placeholder="Enter customer name"
-          autocomplete="name"
-        >
-      </label>
-
-      <!-- DELIVERY DATE -->
-      <label for="deliveryDate">
-        Delivery Date
-
-        <input
-          id="deliveryDate"
-          type="date"
-        >
-      </label>
-
-      <!-- ORDER TYPE AND QUANTITY -->
-      <div class="formrow">
-
-        <label for="type">
-          Type
-
-          <select id="type">
-            <option value="Single">Single — ₱85</option>
-            <option value="Duo">Duo — ₱160</option>
-            <option value="Quadro">Quadro — ₱300</option>
-          </select>
-        </label>
-
-        <label for="quantity">
-          Quantity
-
-          <input
-            id="quantity"
-            type="number"
-            min="1"
-            step="1"
-            value="1"
-            required
-          >
-        </label>
-
-      </div>
-
-      <!-- PRICE PREVIEW -->
-      <div class="preview">
-        <span>Unit price</span>
-        <b id="unit">₱85.00</b>
-
-        <span>Order total</span>
-        <b id="total">₱85.00</b>
-      </div>
-
-      <!-- PAYMENT STATUS -->
-      <label for="status">
-        Payment Status
-
-        <select id="status">
-          <option value="Unpaid">Unpaid</option>
-          <option value="Paid">Paid</option>
-          <option value="Partial">Partial</option>
+    <div class="formrow">
+      <label for="type">
+        Type
+        <select id="type">
+          <option value="Single">Single — ₱85</option>
+          <option value="Duo">Duo — ₱160</option>
+          <option value="Quadro">Quadro — ₱300</option>
         </select>
       </label>
 
-      <!-- NOTES -->
-      <label for="notes">
-        Notes <small>(optional)</small>
-
-        <textarea
-          id="notes"
-          rows="2"
-          placeholder="Additional details..."
-        ></textarea>
+      <label for="quantity">
+        Quantity
+        <input id="quantity" type="number" min="1" step="1"
+          value="1" required>
       </label>
+    </div>
 
-      <!-- FORM ACTIONS -->
-      <div class="actions">
-        <button
-          type="button"
-          id="cancel"
-          class="secondary"
-        >
-          Cancel
+    <div class="preview">
+      <span>Unit price</span>
+      <b id="unit">₱85.00</b>
+      <span>Order total</span>
+      <b id="total">₱85.00</b>
+    </div>
+
+    <label for="status">
+      Payment Status
+      <select id="status">
+        <option value="Unpaid">Unpaid</option>
+        <option value="Partial">Partial</option>
+        <option value="Paid">Paid</option>
+      </select>
+    </label>
+
+    <div id="paymentSection" class="payment-section" hidden>
+      <div class="payment-heading">
+        <div>
+          <b>Payment Received</b>
+          <small>Choose a payment amount.</small>
+        </div>
+        <span class="payment-icon">₱</span>
+      </div>
+
+      <div class="payment-options">
+        <button type="button" id="halfPayment" class="payment-option">
+          50% Payment
         </button>
-
-        <button
-          type="submit"
-          class="primary"
-          id="save"
-        >
-          Save Order
+        <button type="button" id="customPayment" class="payment-option active">
+          Custom Amount
         </button>
       </div>
 
-    </form>
-  </dialog>
+      <label for="amountPaid">
+        Custom Amount (₱)
+        <input id="amountPaid" type="number"
+          min="0.01" step="0.01" placeholder="Enter amount paid">
+      </label>
 
-  <!-- TOAST NOTIFICATION -->
-  <div
-    id="toast"
-    class="toast"
-    role="status"
-    aria-live="polite"
-  ></div>
+      <div class="balance-preview">
+        <div>
+          <span>Amount paid</span>
+          <b id="paidPreview">₱0.00</b>
+        </div>
+        <div>
+          <span>Remaining balance</span>
+          <b id="balancePreview">₱0.00</b>
+        </div>
+      </div>
+    </div>
 
-  <!-- SUPABASE -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <label for="notes">
+      Notes <small>(optional)</small>
+      <textarea id="notes" rows="2"
+        placeholder="Additional details..."></textarea>
+    </label>
 
-  <!-- APPLICATION CONFIGURATION -->
-  <script src="supabase-config.js"></script>
+    <div class="actions">
+      <button type="button" id="cancel" class="secondary">Cancel</button>
+      <button type="submit" class="primary" id="save">Save Order</button>
+    </div>
+  </form>
+</dialog>
 
-  <!-- APPLICATION SCRIPT -->
-  <script src="app.js"></script>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="supabase-config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
