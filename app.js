@@ -15,11 +15,12 @@ const money = n =>
 let orders = [];
 let db = null;
 let channel = null;
+let paymentMode = "custom";
 
 const modal = $("modal");
 
 // ==========================================
-// CONNECTION STATUS
+// CONNECTION
 // ==========================================
 
 function connection(msg, kind = "") {
@@ -48,20 +49,17 @@ function toast(message) {
 
     setTimeout(() => {
         $("toast").classList.remove("show");
-    }, 2200);
+    }, 2500);
 }
 
 function formatDate(value) {
     if (!value) return "Not scheduled";
 
-    const dateValue = String(value).slice(0, 10);
-    const parts = dateValue.split("-");
+    const parts = String(value).slice(0, 10).split("-");
 
     if (parts.length !== 3) return value;
 
     const [year, month, day] = parts.map(Number);
-
-    if (!year || !month || !day) return value;
 
     return new Date(year, month - 1, day).toLocaleDateString(
         "en-PH",
@@ -71,6 +69,21 @@ function formatDate(value) {
             year: "numeric"
         }
     );
+}
+
+function getTotal(order) {
+    return Number(order.total) || 0;
+}
+
+function getPaid(order) {
+    return Math.min(
+        getTotal(order),
+        Math.max(0, Number(order.amount_paid) || 0)
+    );
+}
+
+function getBalance(order) {
+    return Math.max(0, getTotal(order) - getPaid(order));
 }
 
 // ==========================================
@@ -86,16 +99,92 @@ function preview() {
         Number($("quantity").value) || 1
     );
 
+    const total = price * quantity;
+
     $("unit").textContent = money(price);
-    $("total").textContent = money(price * quantity);
+    $("total").textContent = money(total);
+
+    paymentPreview();
 }
+
+// ==========================================
+// PAYMENT SYSTEM
+// ==========================================
+
+function setPaymentMode(mode) {
+    paymentMode = mode;
+
+    $("halfPayment").classList.toggle(
+        "active",
+        mode === "half"
+    );
+
+    $("customPayment").classList.toggle(
+        "active",
+        mode === "custom"
+    );
+
+    if (mode === "half") {
+        const total = getCurrentTotal();
+
+        $("amountPaid").value = (total * 0.5).toFixed(2);
+    }
+
+    paymentPreview();
+}
+
+function getCurrentTotal() {
+    return (PRICES[$("type").value] || 0) *
+        Math.max(1, Number($("quantity").value) || 1);
+}
+
+function updatePaymentVisibility() {
+    const isPartial = $("status").value === "Partial";
+
+    $("paymentSection").hidden = !isPartial;
+
+    if (isPartial) {
+        paymentPreview();
+    }
+}
+
+function paymentPreview() {
+    const total = getCurrentTotal();
+    let paid = Number($("amountPaid").value) || 0;
+
+    paid = Math.max(0, Math.min(total, paid));
+
+    $("paidPreview").textContent = money(paid);
+    $("balancePreview").textContent = money(total - paid);
+}
+
+$("status").addEventListener("change", updatePaymentVisibility);
+
+$("amountPaid").addEventListener("input", () => {
+    paymentMode = "custom";
+
+    $("halfPayment").classList.remove("active");
+    $("customPayment").classList.add("active");
+
+    paymentPreview();
+});
+
+$("halfPayment").onclick = () => setPaymentMode("half");
+
+$("customPayment").onclick = () => {
+    setPaymentMode("custom");
+    $("amountPaid").focus();
+};
+
+$("type").onchange = preview;
+$("quantity").oninput = preview;
 
 // ==========================================
 // RENDER ORDERS
 // ==========================================
 
 function render() {
-    const search = $("search").value.toLowerCase();
+    const search = $("search").value.toLowerCase().trim();
     const filter = $("filter").value;
 
     const filteredOrders = orders.filter(order => {
@@ -110,94 +199,107 @@ function render() {
         return matchesFilter && matchesSearch;
     });
 
-    // Dashboard totals
+    // DASHBOARD
+
     $("count").textContent = orders.length;
 
-    $("qtysum").textContent = orders.reduce(
-        (sum, order) => sum + Number(order.quantity || 0),
+    const totalSales = orders.reduce(
+        (sum, order) => sum + getTotal(order),
         0
     );
 
-    $("sales").textContent = money(
-        orders.reduce(
-            (sum, order) => sum + Number(order.total || 0),
-            0
-        )
+    const paidAmount = orders.reduce(
+        (sum, order) => sum + getPaid(order),
+        0
     );
 
-    $("unpaid").textContent = money(
-        orders
-            .filter(order => order.status === "Unpaid")
-            .reduce(
-                (sum, order) => sum + Number(order.total || 0),
-                0
-            )
+    const unpaidAmount = orders.reduce(
+        (sum, order) => sum + getBalance(order),
+        0
     );
 
-    // Orders table
-    $("rows").innerHTML = filteredOrders.map(order => `
-        <tr>
-            <td class="oid">
-                ${safe(order.order_no)}
-            </td>
+    $("qtysum").textContent = money(paidAmount);
+    $("sales").textContent = money(totalSales);
+    $("unpaid").textContent = money(unpaidAmount);
 
-            <td>
-                <span class="customer">
-                    ${safe(order.customer)}
-                </span>
-                <br>
-                <small>
-                    ${safe(formatDate(order.created_at))}
-                </small>
-            </td>
+    // TABLE
 
-            <td>
-                ${safe(formatDate(order.delivery_date))}
-            </td>
+    $("rows").innerHTML = filteredOrders.map(order => {
+        const paid = getPaid(order);
+        const balance = getBalance(order);
 
-            <td>
-                <span class="pill">
-                    ${safe(order.type)}
-                </span>
-            </td>
+        return `
+            <tr>
+                <td class="oid">
+                    ${safe(order.order_no)}
+                </td>
 
-            <td>
-                ${Number(order.quantity)}
-            </td>
+                <td>
+                    <span class="customer">
+                        ${safe(order.customer)}
+                    </span>
+                    <br>
+                    <small>
+                        ${safe(formatDate(order.created_at))}
+                    </small>
+                </td>
 
-            <td>
-                ${money(PRICES[order.type])}
-            </td>
+                <td>
+                    ${safe(formatDate(order.delivery_date))}
+                </td>
 
-            <td class="money">
-                ${money(order.total)}
-            </td>
+                <td>
+                    <span class="pill">
+                        ${safe(order.type)}
+                    </span>
+                </td>
 
-            <td>
-                <span class="pill ${safe(String(order.status).toLowerCase())}">
-                    ${safe(order.status)}
-                </span>
-            </td>
+                <td>${Number(order.quantity) || 0}</td>
 
-            <td>
-                <button
-                    type="button"
-                    class="small"
-                    data-edit="${safe(order.id)}"
-                >
-                    Edit
-                </button>
+                <td>${money(PRICES[order.type])}</td>
 
-                <button
-                    type="button"
-                    class="small del"
-                    data-del="${safe(order.id)}"
-                >
-                    Delete
-                </button>
-            </td>
-        </tr>
-    `).join("");
+                <td class="money">
+                    ${money(order.total)}
+                </td>
+
+                <td>
+                    <div class="payment-cell">
+                        <span class="pill ${safe(String(order.status).toLowerCase())}">
+                            ${safe(order.status)}
+                        </span>
+
+                        ${order.status !== "Unpaid" ? `
+                            <strong>${money(paid)} paid</strong>
+                        ` : ""}
+
+                        ${balance > 0 && order.status !== "Unpaid" ? `
+                            <small>${money(balance)} remaining</small>
+                        ` : ""}
+                    </div>
+                </td>
+
+                <td>
+                    <div class="actions-cell">
+                        <button
+                            type="button"
+                            class="small edit"
+                            data-edit="${safe(order.id)}"
+                        >
+                            ✎ Edit
+                        </button>
+
+                        <button
+                            type="button"
+                            class="small del"
+                            data-del="${safe(order.id)}"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join("");
 
     $("empty").style.display =
         filteredOrders.length ? "none" : "block";
@@ -221,31 +323,29 @@ function openForm(order = null) {
     $("save").textContent =
         order ? "Update Order" : "Save Order";
 
-    $("customer").value =
-        order?.customer || "";
+    $("customer").value = order?.customer || "";
+    $("type").value = order?.type || "Single";
+    $("quantity").value = order?.quantity || 1;
+    $("status").value = order?.status || "Unpaid";
+    $("notes").value = order?.notes || "";
+    $("deliveryDate").value = order?.delivery_date || "";
 
-    $("type").value =
-        order?.type || "Single";
+    $("amountPaid").value =
+        order ? getPaid(order) : "";
 
-    $("quantity").value =
-        order?.quantity || 1;
+    paymentMode = "custom";
 
-    $("status").value =
-        order?.status || "Unpaid";
-
-    $("notes").value =
-        order?.notes || "";
-
-    $("deliveryDate").value =
-        order?.delivery_date || "";
+    $("halfPayment").classList.remove("active");
+    $("customPayment").classList.add("active");
 
     preview();
+    updatePaymentVisibility();
 
     modal.showModal();
 }
 
 // ==========================================
-// LOAD ORDERS FROM SUPABASE
+// LOAD ORDERS
 // ==========================================
 
 async function loadOrders() {
@@ -257,10 +357,7 @@ async function loadOrders() {
         .order("created_at", { ascending: false });
 
     if (error) {
-        connection(
-            "Database error: " + error.message,
-            "err"
-        );
+        connection("Database error: " + error.message, "err");
         return;
     }
 
@@ -312,7 +409,7 @@ async function start() {
         SUPABASE_CONFIG.url.includes("YOUR_")
     ) {
         connection(
-            "Setup required: add your Supabase URL and Publishable Key in supabase-config.js.",
+            "Setup required: check your Supabase configuration.",
             "err"
         );
 
@@ -354,39 +451,20 @@ async function start() {
 }
 
 // ==========================================
-// ADD ORDER BUTTONS
+// ADD / CLOSE MODAL
 // ==========================================
 
 $("add").onclick = () => openForm();
-
 $("emptyAdd").onclick = () => openForm();
 
-// ==========================================
-// CLOSE MODAL
-// ==========================================
-
 $("close").onclick = () => modal.close();
-
 $("cancel").onclick = () => modal.close();
 
-// ==========================================
-// PRICE EVENTS
-// ==========================================
-
-$("type").onchange = preview;
-
-$("quantity").oninput = preview;
-
-// ==========================================
-// SEARCH AND FILTER
-// ==========================================
-
 $("search").oninput = render;
-
 $("filter").onchange = render;
 
 // ==========================================
-// SAVE AND UPDATE ORDER
+// SAVE / UPDATE ORDER
 // ==========================================
 
 $("form").onsubmit = async event => {
@@ -397,6 +475,7 @@ $("form").onsubmit = async event => {
     const customer = $("customer").value.trim();
     const type = $("type").value;
     const quantity = Number($("quantity").value);
+    const status = $("status").value;
     const id = $("editid").value;
 
     const deliveryDate = $("deliveryDate").value;
@@ -416,12 +495,35 @@ $("form").onsubmit = async event => {
         return;
     }
 
+    const total = PRICES[type] * quantity;
+
+    let amountPaid = 0;
+
+    if (status === "Paid") {
+        amountPaid = total;
+    }
+
+    if (status === "Partial") {
+        amountPaid = Number($("amountPaid").value);
+
+        if (!Number.isFinite(amountPaid) || amountPaid <= 0) {
+            toast("Please enter a valid payment amount.");
+            return;
+        }
+
+        if (amountPaid >= total) {
+            toast("Partial payment must be less than the total. Select Paid instead.");
+            return;
+        }
+    }
+
     const payload = {
         customer,
         type,
         quantity,
-        total: PRICES[type] * quantity,
-        status: $("status").value,
+        total,
+        amount_paid: amountPaid,
+        status,
         notes: $("notes").value.trim(),
         delivery_date: deliveryDate || null
     };
@@ -472,7 +574,7 @@ $("form").onsubmit = async event => {
 };
 
 // ==========================================
-// EDIT AND DELETE ORDERS
+// EDIT / DELETE
 // ==========================================
 
 $("rows").onclick = async event => {
@@ -481,7 +583,6 @@ $("rows").onclick = async event => {
     const editButton = event.target.closest("[data-edit]");
     const deleteButton = event.target.closest("[data-del]");
 
-    // EDIT ORDER
     if (editButton) {
         const order = orders.find(
             item => String(item.id) === String(editButton.dataset.edit)
@@ -496,7 +597,6 @@ $("rows").onclick = async event => {
         return;
     }
 
-    // DELETE ORDER
     if (deleteButton) {
         const order = orders.find(
             item => String(item.id) === String(deleteButton.dataset.del)
@@ -507,11 +607,27 @@ $("rows").onclick = async event => {
             return;
         }
 
-        const confirmed = confirm(
-            `Delete ${order.order_no} for ${order.customer}?`
-        );
+        const result = await Swal.fire({
+            title: "Delete this order?",
+            html: `
+                <p>You are about to delete:</p>
+                <strong>${safe(order.order_no)}</strong>
+                <br>
+                <span>${safe(order.customer)}</span>
+                <br><br>
+                <small>This action cannot be undone.</small>
+            `,
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Yes, delete it",
+            cancelButtonText: "Cancel",
+            reverseButtons: true,
+            confirmButtonColor: "#d9534f",
+            cancelButtonColor: "#64748b",
+            focusCancel: true
+        });
 
-        if (!confirmed) return;
+        if (!result.isConfirmed) return;
 
         deleteButton.disabled = true;
 
@@ -523,18 +639,32 @@ $("rows").onclick = async event => {
                 .select();
 
             if (error) {
-                toast("Delete failed: " + error.message);
+                await Swal.fire({
+                    icon: "error",
+                    title: "Delete failed",
+                    text: error.message
+                });
                 return;
             }
 
             if (!data || data.length === 0) {
-                toast("Delete was not permitted or no order was found.");
+                await Swal.fire({
+                    icon: "error",
+                    title: "Unable to delete",
+                    text: "No order was deleted. Check database permissions."
+                });
                 return;
             }
 
-            toast("Order deleted!");
-
             await loadOrders();
+
+            await Swal.fire({
+                icon: "success",
+                title: "Deleted!",
+                text: "The order has been successfully deleted.",
+                timer: 1600,
+                showConfirmButton: false
+            });
 
         } catch (error) {
             toast("Delete error: " + error.message);
@@ -551,7 +681,7 @@ $("rows").onclick = async event => {
 
 $("export").onclick = () => {
     if (!orders.length) {
-        toast("No orders to export");
+        toast("No orders to export.");
         return;
     }
 
@@ -565,6 +695,8 @@ $("export").onclick = () => {
             "Quantity",
             "Unit Price",
             "Total",
+            "Amount Paid",
+            "Remaining Balance",
             "Status",
             "Notes"
         ],
@@ -577,7 +709,9 @@ $("export").onclick = () => {
             order.type,
             order.quantity,
             PRICES[order.type],
-            order.total,
+            getTotal(order),
+            getPaid(order),
+            getBalance(order),
             order.status,
             order.notes
         ])
@@ -592,10 +726,9 @@ $("export").onclick = () => {
         .join("\r\n");
 
     const url = URL.createObjectURL(
-        new Blob(
-            ["\ufeff" + csv],
-            { type: "text/csv" }
-        )
+        new Blob(["\ufeff" + csv], {
+            type: "text/csv;charset=utf-8;"
+        })
     );
 
     const link = document.createElement("a");
@@ -606,10 +739,12 @@ $("export").onclick = () => {
     link.click();
 
     URL.revokeObjectURL(url);
+
+    toast("CSV exported successfully!");
 };
 
 // ==========================================
-// DARK AND LIGHT MODE
+// DARK / LIGHT MODE
 // ==========================================
 
 const savedTheme =
@@ -640,7 +775,7 @@ $("themeToggle").onclick = () => {
 };
 
 // ==========================================
-// START APPLICATION
+// START
 // ==========================================
 
 start();
