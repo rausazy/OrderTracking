@@ -1,7 +1,9 @@
 const PRICES = {
     Single: 85,
+    Solo: 85,
     Duo: 160,
-    Quadro: 300
+    Quadro: 300,
+    "Crinkles (15pcs)": 140
 };
 
 const $ = id => document.getElementById(id);
@@ -16,6 +18,7 @@ let orders = [];
 let db = null;
 let channel = null;
 let paymentMode = "custom";
+let itemCounter = 0;
 
 const modal = $("modal");
 
@@ -86,26 +89,226 @@ function getBalance(order) {
     return Math.max(0, getTotal(order) - getPaid(order));
 }
 
+function getItems(order) {
+    return Array.isArray(order.order_items)
+        ? order.order_items
+        : [];
+}
+
+function getSubtotal(order) {
+    return Number(order.subtotal ?? order.total) || 0;
+}
+
+function getDiscount(order) {
+    const subtotal = getSubtotal(order);
+
+    if (order.discount_type === "percent") {
+        return subtotal * Math.min(
+            100,
+            Math.max(0, Number(order.discount_value) || 0)
+        ) / 100;
+    }
+
+    return Math.min(
+        subtotal,
+        Math.max(0, Number(order.discount_value) || 0)
+    );
+}
+
+function getItemLabel(type) {
+    return type === "Solo" ? "Single" : type;
+}
+
+// ==========================================
+// ORDER ITEM BUILDER
+// ==========================================
+
+function addItem(item = null) {
+    itemCounter++;
+
+    const id = itemCounter;
+    const container = $("itemsContainer");
+
+    const selectedType = item?.type === "Solo"
+        ? "Single"
+        : item?.type || "Single";
+
+    const quantity = Number(item?.quantity) || 1;
+
+    const html = `
+        <div class="order-item" data-item-id="${id}">
+            <div class="order-item-top">
+                <b>Item ${id}</b>
+                <button type="button" class="remove-item"
+                    data-remove-item="${id}">
+                    ✕ Remove
+                </button>
+            </div>
+
+            <div class="item-fields">
+                <label>
+                    Type
+                    <select class="item-type" required>
+                        <option value="Single" ${selectedType === "Single" ? "selected" : ""}>Single — ₱85</option>
+                        <option value="Duo" ${selectedType === "Duo" ? "selected" : ""}>Duo — ₱160</option>
+                        <option value="Quadro" ${selectedType === "Quadro" ? "selected" : ""}>Quadro — ₱300</option>
+                        <option value="Crinkles (15pcs)" ${selectedType === "Crinkles (15pcs)" ? "selected" : ""}>Crinkles (15pcs) — ₱140</option>
+                    </select>
+                </label>
+
+                <label>
+                    Quantity
+                    <input class="item-quantity" type="number"
+                        min="1" step="1" value="${quantity}" required>
+                </label>
+            </div>
+
+            <div class="item-subtotal">
+                <span>Item subtotal</span>
+                <b class="item-subtotal-value">${money(0)}</b>
+            </div>
+        </div>
+    `;
+
+    container.insertAdjacentHTML("beforeend", html);
+
+    const row = container.querySelector(
+        `[data-item-id="${id}"]`
+    );
+
+    row.querySelector(".item-type").addEventListener("change", preview);
+    row.querySelector(".item-quantity").addEventListener("input", preview);
+
+    updateItemCount();
+    preview();
+}
+
+function removeItem(id) {
+    const rows = document.querySelectorAll(".order-item");
+
+    if (rows.length <= 1) {
+        toast("An order must have at least one item.");
+        return;
+    }
+
+    const row = document.querySelector(
+        `[data-item-id="${id}"]`
+    );
+
+    if (row) {
+        row.remove();
+        updateItemLabels();
+        updateItemCount();
+        preview();
+    }
+}
+
+function updateItemLabels() {
+    document.querySelectorAll(".order-item").forEach((row, index) => {
+        row.querySelector(".order-item-top b").textContent =
+            `Item ${index + 1}`;
+    });
+}
+
+function updateItemCount() {
+    const count = document.querySelectorAll(".order-item").length;
+
+    $("itemsCount").textContent =
+        `${count} ${count === 1 ? "item" : "items"}`;
+}
+
+function collectItems() {
+    return [...document.querySelectorAll(".order-item")].map(row => {
+        const type = row.querySelector(".item-type").value;
+        const quantity = Number(
+            row.querySelector(".item-quantity").value
+        );
+
+        const unitPrice = PRICES[type] || 0;
+
+        return {
+            type,
+            quantity,
+            unit_price: unitPrice,
+            subtotal: unitPrice * quantity
+        };
+    });
+}
+
+function calculateSubtotal() {
+    return collectItems().reduce(
+        (sum, item) => sum + item.subtotal,
+        0
+    );
+}
+
+// ==========================================
+// DISCOUNT
+// ==========================================
+
+function calculateDiscount(subtotal) {
+    const value = Math.max(
+        0,
+        Number($("discountValue").value) || 0
+    );
+
+    if ($("discountType").value === "percent") {
+        return subtotal * Math.min(100, value) / 100;
+    }
+
+    return Math.min(subtotal, value);
+}
+
+function getCurrentTotal() {
+    const subtotal = calculateSubtotal();
+    const discount = calculateDiscount(subtotal);
+
+    return Math.max(0, subtotal - discount);
+}
+
 // ==========================================
 // PRICE PREVIEW
 // ==========================================
 
 function preview() {
-    const type = $("type").value;
-    const price = PRICES[type] || 0;
+    const items = collectItems();
 
-    const quantity = Math.max(
-        1,
-        Number($("quantity").value) || 1
+    items.forEach((item, index) => {
+        const row = document.querySelectorAll(".order-item")[index];
+
+        if (row) {
+            row.querySelector(".item-subtotal-value").textContent =
+                money(item.subtotal);
+        }
+    });
+
+    const subtotal = items.reduce(
+        (sum, item) => sum + item.subtotal,
+        0
     );
 
-    const total = price * quantity;
+    const discount = calculateDiscount(subtotal);
+    const total = Math.max(0, subtotal - discount);
 
-    $("unit").textContent = money(price);
+    $("subtotalPreview").textContent = money(subtotal);
+    $("discountPreview").textContent = "−" + money(discount);
     $("total").textContent = money(total);
 
     paymentPreview();
 }
+
+$("addItem").onclick = () => addItem();
+
+$("itemsContainer").addEventListener("click", event => {
+    const button = event.target.closest("[data-remove-item]");
+
+    if (button) {
+        removeItem(Number(button.dataset.removeItem));
+    }
+});
+
+$("discountType").addEventListener("change", preview);
+$("discountValue").addEventListener("input", preview);
 
 // ==========================================
 // PAYMENT SYSTEM
@@ -125,17 +328,11 @@ function setPaymentMode(mode) {
     );
 
     if (mode === "half") {
-        const total = getCurrentTotal();
-
-        $("amountPaid").value = (total * 0.5).toFixed(2);
+        $("amountPaid").value =
+            (getCurrentTotal() * 0.5).toFixed(2);
     }
 
     paymentPreview();
-}
-
-function getCurrentTotal() {
-    return (PRICES[$("type").value] || 0) *
-        Math.max(1, Number($("quantity").value) || 1);
 }
 
 function updatePaymentVisibility() {
@@ -150,6 +347,7 @@ function updatePaymentVisibility() {
 
 function paymentPreview() {
     const total = getCurrentTotal();
+
     let paid = Number($("amountPaid").value) || 0;
 
     paid = Math.max(0, Math.min(total, paid));
@@ -175,9 +373,6 @@ $("customPayment").onclick = () => {
     setPaymentMode("custom");
     $("amountPaid").focus();
 };
-
-$("type").onchange = preview;
-$("quantity").oninput = preview;
 
 // ==========================================
 // RENDER ORDERS
@@ -227,40 +422,46 @@ function render() {
     $("rows").innerHTML = filteredOrders.map(order => {
         const paid = getPaid(order);
         const balance = getBalance(order);
+        const items = getItems(order);
+
+        const itemHtml = items.length
+            ? items.map(item => `
+                <span>
+                    ${safe(getItemLabel(item.type))}
+                    <small>× ${Number(item.quantity) || 0}</small>
+                </span>
+            `).join("")
+            : `<span>${safe(order.type || "—")}</span>`;
 
         return `
             <tr>
-                <td class="oid">
-                    ${safe(order.order_no)}
-                </td>
+                <td class="oid">${safe(order.order_no)}</td>
 
                 <td>
-                    <span class="customer">
-                        ${safe(order.customer)}
-                    </span>
+                    <span class="customer">${safe(order.customer)}</span>
                     <br>
-                    <small>
-                        ${safe(formatDate(order.created_at))}
-                    </small>
+                    <small>${safe(formatDate(order.created_at))}</small>
                 </td>
 
-                <td>
-                    ${safe(formatDate(order.delivery_date))}
-                </td>
+                <td>${safe(formatDate(order.delivery_date))}</td>
 
                 <td>
-                    <span class="pill">
-                        ${safe(order.type)}
+                    <div class="order-item-list">
+                        ${itemHtml}
+                    </div>
+                </td>
+
+                <td>${money(getSubtotal(order))}</td>
+
+                <td>
+                    <span class="discount-text">
+                        ${getDiscount(order) > 0
+                            ? "−" + money(getDiscount(order))
+                            : "—"}
                     </span>
                 </td>
 
-                <td>${Number(order.quantity) || 0}</td>
-
-                <td>${money(PRICES[order.type])}</td>
-
-                <td class="money">
-                    ${money(order.total)}
-                </td>
+                <td class="money">${money(order.total)}</td>
 
                 <td>
                     <div class="payment-cell">
@@ -280,19 +481,13 @@ function render() {
 
                 <td>
                     <div class="actions-cell">
-                        <button
-                            type="button"
-                            class="small edit"
-                            data-edit="${safe(order.id)}"
-                        >
+                        <button type="button" class="small edit"
+                            data-edit="${safe(order.id)}">
                             ✎ Edit
                         </button>
 
-                        <button
-                            type="button"
-                            class="small del"
-                            data-del="${safe(order.id)}"
-                        >
+                        <button type="button" class="small del"
+                            data-del="${safe(order.id)}">
                             ✕
                         </button>
                     </div>
@@ -324,11 +519,15 @@ function openForm(order = null) {
         order ? "Update Order" : "Save Order";
 
     $("customer").value = order?.customer || "";
-    $("type").value = order?.type || "Single";
-    $("quantity").value = order?.quantity || 1;
     $("status").value = order?.status || "Unpaid";
     $("notes").value = order?.notes || "";
     $("deliveryDate").value = order?.delivery_date || "";
+
+    $("discountType").value =
+        order?.discount_type || "amount";
+
+    $("discountValue").value =
+        Number(order?.discount_value) || 0;
 
     $("amountPaid").value =
         order ? getPaid(order) : "";
@@ -337,6 +536,23 @@ function openForm(order = null) {
 
     $("halfPayment").classList.remove("active");
     $("customPayment").classList.add("active");
+
+    $("itemsContainer").innerHTML = "";
+    itemCounter = 0;
+
+    const existingItems = getItems(order || {});
+
+    if (existingItems.length) {
+        existingItems.forEach(item => addItem(item));
+    } else if (order) {
+        // Compatibility fallback for an order without child items.
+        addItem({
+            type: order.type || "Single",
+            quantity: order.quantity || 1
+        });
+    } else {
+        addItem();
+    }
 
     preview();
     updatePaymentVisibility();
@@ -353,11 +569,12 @@ async function loadOrders() {
 
     const { data, error } = await db
         .from("orders")
-        .select("*")
+        .select("*, order_items(*)")
         .order("created_at", { ascending: false });
 
     if (error) {
         connection("Database error: " + error.message, "err");
+        console.error(error);
         return;
     }
 
@@ -427,13 +644,22 @@ async function start() {
     await loadOrders();
 
     channel = db
-        .channel("public-orders-changes")
+        .channel("public-order-tracker-changes")
         .on(
             "postgres_changes",
             {
                 event: "*",
                 schema: "public",
                 table: "orders"
+            },
+            () => loadOrders()
+        )
+        .on(
+            "postgres_changes",
+            {
+                event: "*",
+                schema: "public",
+                table: "order_items"
             },
             () => loadOrders()
         )
@@ -472,30 +698,61 @@ $("form").onsubmit = async event => {
 
     if (!db) return;
 
-    const customer = $("customer").value.trim();
-    const type = $("type").value;
-    const quantity = Number($("quantity").value);
-    const status = $("status").value;
     const id = $("editid").value;
-
+    const customer = $("customer").value.trim();
+    const status = $("status").value;
     const deliveryDate = $("deliveryDate").value;
+
+    const items = collectItems();
 
     if (!customer) {
         toast("Please enter customer name.");
         return;
     }
 
-    if (!Number.isInteger(quantity) || quantity < 1) {
-        toast("Please enter a valid quantity.");
+    if (!items.length) {
+        toast("Please add at least one order item.");
         return;
     }
 
-    if (!PRICES[type]) {
-        toast("Invalid order type.");
+    for (const item of items) {
+        if (!PRICES[item.type]) {
+            toast("Invalid order type.");
+            return;
+        }
+
+        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+            toast("Please enter a valid quantity for every item.");
+            return;
+        }
+    }
+
+    const subtotal = items.reduce(
+        (sum, item) => sum + item.subtotal,
+        0
+    );
+
+    const discountType = $("discountType").value;
+    const discountValue = Math.max(
+        0,
+        Number($("discountValue").value) || 0
+    );
+
+    if (discountType === "percent" && discountValue > 100) {
+        toast("Percentage discount cannot exceed 100%.");
         return;
     }
 
-    const total = PRICES[type] * quantity;
+    if (discountType === "amount" && discountValue > subtotal) {
+        toast("Discount cannot exceed the subtotal.");
+        return;
+    }
+
+    const discountAmount = discountType === "percent"
+        ? subtotal * discountValue / 100
+        : discountValue;
+
+    const total = Math.max(0, subtotal - discountAmount);
 
     let amountPaid = 0;
 
@@ -517,10 +774,23 @@ $("form").onsubmit = async event => {
         }
     }
 
+    const totalQuantity = items.reduce(
+        (sum, item) => sum + item.quantity,
+        0
+    );
+
+    // Keep legacy columns populated for compatibility.
+    const legacyType = items.length === 1
+        ? items[0].type
+        : "Multiple Items";
+
     const payload = {
         customer,
-        type,
-        quantity,
+        type: legacyType,
+        quantity: totalQuantity,
+        subtotal,
+        discount_type: discountType,
+        discount_value: discountValue,
         total,
         amount_paid: amountPaid,
         status,
@@ -531,32 +801,69 @@ $("form").onsubmit = async event => {
     $("save").disabled = true;
 
     try {
-        let result;
+        let orderId = id;
 
         if (id) {
-            result = await db
+            const { data, error } = await db
                 .from("orders")
                 .update(payload)
                 .eq("id", id)
-                .select();
+                .select("id");
+
+            if (error) {
+                throw error;
+            }
+
+            if (!data || data.length === 0) {
+                throw new Error("No order was updated. Check database permissions.");
+            }
+
+            // Replace old items with the edited item list.
+            const { error: deleteError } = await db
+                .from("order_items")
+                .delete()
+                .eq("order_id", id);
+
+            if (deleteError) {
+                throw deleteError;
+            }
+
         } else {
-            result = await db
+            const { data, error } = await db
                 .from("orders")
                 .insert({
                     ...payload,
                     order_no: orderNumber()
                 })
-                .select();
+                .select("id")
+                .single();
+
+            if (error) {
+                throw error;
+            }
+
+            if (!data) {
+                throw new Error("Order was not created.");
+            }
+
+            orderId = data.id;
         }
 
-        if (result.error) {
-            toast("Could not save: " + result.error.message);
-            return;
-        }
+        // Save all individual order items.
+        const itemPayload = items.map(item => ({
+            order_id: orderId,
+            type: item.type,
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            subtotal: item.subtotal
+        }));
 
-        if (!result.data || result.data.length === 0) {
-            toast("No order was changed. Check database permissions.");
-            return;
+        const { error: itemError } = await db
+            .from("order_items")
+            .insert(itemPayload);
+
+        if (itemError) {
+            throw itemError;
         }
 
         modal.close();
@@ -566,7 +873,8 @@ $("form").onsubmit = async event => {
         await loadOrders();
 
     } catch (error) {
-        toast("Error: " + error.message);
+        console.error(error);
+        toast("Could not save: " + error.message);
 
     } finally {
         $("save").disabled = false;
@@ -615,7 +923,7 @@ $("rows").onclick = async event => {
                 <br>
                 <span>${safe(order.customer)}</span>
                 <br><br>
-                <small>This action cannot be undone.</small>
+                <small>All associated order items will also be deleted.</small>
             `,
             icon: "warning",
             showCancelButton: true,
@@ -639,21 +947,11 @@ $("rows").onclick = async event => {
                 .select();
 
             if (error) {
-                await Swal.fire({
-                    icon: "error",
-                    title: "Delete failed",
-                    text: error.message
-                });
-                return;
+                throw error;
             }
 
             if (!data || data.length === 0) {
-                await Swal.fire({
-                    icon: "error",
-                    title: "Unable to delete",
-                    text: "No order was deleted. Check database permissions."
-                });
-                return;
+                throw new Error("No order was deleted. Check database permissions.");
             }
 
             await loadOrders();
@@ -667,7 +965,13 @@ $("rows").onclick = async event => {
             });
 
         } catch (error) {
-            toast("Delete error: " + error.message);
+            console.error(error);
+
+            await Swal.fire({
+                icon: "error",
+                title: "Delete failed",
+                text: error.message
+            });
 
         } finally {
             deleteButton.disabled = false;
@@ -691,31 +995,45 @@ $("export").onclick = () => {
             "Date Created",
             "Customer",
             "Delivery Date",
-            "Type",
-            "Quantity",
-            "Unit Price",
+            "Items",
+            "Subtotal",
+            "Discount Type",
+            "Discount Value",
+            "Discount Amount",
             "Total",
             "Amount Paid",
             "Remaining Balance",
             "Status",
             "Notes"
-        ],
+        ]
+    ];
 
-        ...orders.map(order => [
+    orders.forEach(order => {
+        const items = getItems(order);
+
+        const itemDescription = items.length
+            ? items.map(item =>
+                `${getItemLabel(item.type)} x ${item.quantity} (${money(item.unit_price)} each)`
+            ).join("; ")
+            : `${order.type || ""} x ${order.quantity || 0}`;
+
+        rows.push([
             order.order_no,
             order.created_at,
             order.customer,
             order.delivery_date || "",
-            order.type,
-            order.quantity,
-            PRICES[order.type],
+            itemDescription,
+            getSubtotal(order),
+            order.discount_type || "amount",
+            order.discount_value || 0,
+            getDiscount(order),
             getTotal(order),
             getPaid(order),
             getBalance(order),
             order.status,
             order.notes
-        ])
-    ];
+        ]);
+    });
 
     const csv = rows
         .map(row =>
