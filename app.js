@@ -1127,6 +1127,7 @@ $("form").onsubmit = async event => {
     }
 };
 
+
 // ==========================================
 // EDIT / DELETE
 // ==========================================
@@ -1137,6 +1138,7 @@ $("rows").onclick = async event => {
     const editButton = event.target.closest("[data-edit]");
     const deleteButton = event.target.closest("[data-del]");
 
+    // EDIT ORDER
     if (editButton) {
         const order = orders.find(
             item => String(item.id) === String(editButton.dataset.edit)
@@ -1151,9 +1153,12 @@ $("rows").onclick = async event => {
         return;
     }
 
+    // DELETE ORDER
     if (deleteButton) {
+        const orderId = deleteButton.dataset.del;
+
         const order = orders.find(
-            item => String(item.id) === String(deleteButton.dataset.del)
+            item => String(item.id) === String(orderId)
         );
 
         if (!order) {
@@ -1161,67 +1166,74 @@ $("rows").onclick = async event => {
             return;
         }
 
-        const result = await Swal.fire({
+        const confirmed = await Swal.fire({
             title: "Delete this order?",
-            html: `
-                <p>You are about to delete:</p>
-                <strong>${safe(order.order_no)}</strong>
-                <br>
-                <span>${safe(order.customer)}</span>
-                <br><br>
-                <small>All associated order items will also be deleted.</small>
-            `,
+            text: `Are you sure you want to delete ${order.order_no}?`,
             icon: "warning",
             showCancelButton: true,
             confirmButtonText: "Yes, delete it",
             cancelButtonText: "Cancel",
-            reverseButtons: true,
             confirmButtonColor: "#d9534f",
-            cancelButtonColor: "#64748b",
-            focusCancel: true
+            reverseButtons: true
         });
 
-        if (!result.isConfirmed) return;
+        if (!confirmed.isConfirmed) return;
 
         deleteButton.disabled = true;
 
         try {
+            // Delete child items first
+            const { error: itemsError } = await db
+                .from("order_items")
+                .delete()
+                .eq("order_id", orderId);
+
+            if (itemsError) {
+                throw itemsError;
+            }
+
+            // Delete parent order
             const { data, error } = await db
                 .from("orders")
                 .delete()
-                .eq("id", order.id)
-                .select();
+                .eq("id", orderId)
+                .select("id");
 
-            if (error) throw error;
-
-            if (!data || data.length === 0) {
-                throw new Error("No order was deleted. Check database permissions.");
+            if (error) {
+                throw error;
             }
 
+            if (!data || data.length === 0) {
+                throw new Error(
+                    "Order was not deleted. Check your Supabase permissions or RLS policies."
+                );
+            }
+
+            // Refresh orders and production schedule
             await loadOrders();
 
             await Swal.fire({
                 icon: "success",
                 title: "Deleted!",
-                text: "The order has been successfully deleted.",
-                timer: 1600,
+                text: "Order successfully deleted.",
+                timer: 1500,
                 showConfirmButton: false
             });
 
         } catch (error) {
-            console.error(error);
+            console.error("DELETE ORDER ERROR:", error);
 
             await Swal.fire({
                 icon: "error",
                 title: "Delete failed",
-                text: error.message
+                text: error.message || "Something went wrong."
             });
 
-        } finally {
             deleteButton.disabled = false;
         }
     }
 };
+
 
 // ==========================================
 // EXPORT CSV
