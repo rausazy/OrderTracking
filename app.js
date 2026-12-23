@@ -30,6 +30,8 @@ const modal = $("modal");
 
 function connection(msg, kind = "") {
     const el = $("connection");
+    if (!el) return;
+
     el.textContent = msg;
     el.className = "connection " + kind;
 }
@@ -118,7 +120,7 @@ function getDiscount(order) {
 }
 
 function getItemLabel(type) {
-    return type === "Solo" ? "Single" : type;
+    return type === "Single" ? "Solo" : type;
 }
 
 // ==========================================
@@ -131,10 +133,7 @@ function addItem(item = null) {
     const id = itemCounter;
     const container = $("itemsContainer");
 
-    const selectedType = item?.type === "Solo"
-        ? "Single"
-        : item?.type || "Single";
-
+    const selectedType = item?.type || "Single";
     const quantity = Number(item?.quantity) || 1;
 
     const html = `
@@ -151,7 +150,7 @@ function addItem(item = null) {
                 <label>
                     Type
                     <select class="item-type" required>
-                        <option value="Single" ${selectedType === "Single" ? "selected" : ""}>Solo — ₱85</option>
+                        <option value="Single" ${["Single", "Solo"].includes(selectedType) ? "selected" : ""}>Solo — ₱85</option>
                         <option value="Duo" ${selectedType === "Duo" ? "selected" : ""}>Duo — ₱160</option>
                         <option value="Quadro" ${selectedType === "Quadro" ? "selected" : ""}>Quadro — ₱300</option>
                         <option value="Crinkles (15pcs)" ${selectedType === "Crinkles (15pcs)" ? "selected" : ""}>Crinkles (15pcs) — ₱140</option>
@@ -408,7 +407,6 @@ function getProductionDate(deliveryDate) {
         return null;
     }
 
-    // One day before delivery.
     const date = new Date(Date.UTC(
         parts[0],
         parts[1] - 1,
@@ -433,10 +431,9 @@ function getPiecesPerOrder(type) {
         "crinkles (15pcs)": 15
     };
 
-    return pieces[normalizedType] || 1;
+    return pieces[normalizedType] || 0;
 }
 
-// Get separate Brookie and Crinkles quantities.
 function getProductionBreakdown(order) {
     const items = getItems(order);
 
@@ -473,7 +470,6 @@ function getProductionBreakdown(order) {
             addItem(item.type, item.quantity);
         });
     } else {
-        // Fallback for older orders without order_items.
         addItem(order.type, order.quantity);
     }
 
@@ -482,7 +478,13 @@ function getProductionBreakdown(order) {
 
 function renderProductionSchedule() {
     const container = $("productionSchedule");
-    if (!container) return;
+
+    if (!container) {
+        console.error(
+            "Production Schedule element not found. Check the HTML ID: productionSchedule"
+        );
+        return;
+    }
 
     const today = toLocalDateKey(new Date());
     const schedule = new Map();
@@ -490,7 +492,6 @@ function renderProductionSchedule() {
     orders.forEach(order => {
         const productionDate = getProductionDate(order.delivery_date);
 
-        // Show today's and future production dates only.
         if (!productionDate || productionDate < today) return;
 
         const breakdown = getProductionBreakdown(order);
@@ -564,7 +565,7 @@ function renderProductionSchedule() {
 
                         <div class="production-product brookie-card">
                             <span class="production-product-name">
-                                🍪 Brookie
+                                Brookie
                             </span>
 
                             <strong>
@@ -576,7 +577,7 @@ function renderProductionSchedule() {
 
                         <div class="production-product crinkles-card">
                             <span class="production-product-name">
-                                🍫 Crinkles
+                                Crinkles
                             </span>
 
                             <strong>
@@ -613,8 +614,6 @@ function render() {
         return matchesFilter && matchesSearch;
     });
 
-    // DASHBOARD
-
     $("count").textContent = orders.length;
 
     const totalSales = orders.reduce(
@@ -636,10 +635,7 @@ function render() {
     $("sales").textContent = money(totalSales);
     $("unpaid").textContent = money(unpaidAmount);
 
-    // Refresh production schedule.
     renderProductionSchedule();
-
-    // TABLE
 
     $("rows").innerHTML = filteredOrders.map(order => {
         const paid = getPaid(order);
@@ -653,7 +649,7 @@ function render() {
                     <small>× ${Number(item.quantity) || 0}</small>
                 </span>
             `).join("")
-            : `<span>${safe(order.type || "—")}</span>`;
+            : `<span>${safe(getItemLabel(order.type || "—"))}</span>`;
 
         return `
             <tr>
@@ -767,7 +763,6 @@ function openForm(order = null) {
     if (existingItems.length) {
         existingItems.forEach(item => addItem(item));
     } else if (order) {
-        // Compatibility fallback for an order without child items.
         addItem({
             type: order.type || "Single",
             quantity: order.quantity || 1
@@ -796,16 +791,29 @@ async function loadOrders() {
         .select("*, order_items(*)")
         .order("created_at", { ascending: false });
 
-    // Ignore an older request if a newer refresh has already started.
     if (requestId !== loadOrdersRequest) return;
 
     if (error) {
         connection("Database error: " + error.message, "err");
-        console.error(error);
+        console.error("LOAD ORDERS ERROR:", error);
         return;
     }
 
     orders = data || [];
+
+    console.log("UPDATED ORDERS:", orders);
+
+    console.log(
+        "PRODUCTION BREAKDOWN:",
+        orders.map(order => ({
+            order: order.order_no,
+            deliveryDate: order.delivery_date,
+            productionDate: getProductionDate(order.delivery_date),
+            items: getItems(order),
+            breakdown: getProductionBreakdown(order)
+        }))
+    );
+
     render();
 
     connection(
@@ -814,7 +822,6 @@ async function loadOrders() {
     );
 }
 
-// Debounce related Realtime events.
 function scheduleRealtimeRefresh() {
     if (realtimeRefreshTimer) {
         clearTimeout(realtimeRefreshTimer);
@@ -1028,7 +1035,6 @@ $("form").onsubmit = async event => {
         0
     );
 
-    // Keep legacy columns populated for compatibility.
     const legacyType = items.length === 1
         ? items[0].type
         : "Multiple Items";
@@ -1059,23 +1065,18 @@ $("form").onsubmit = async event => {
                 .eq("id", id)
                 .select("id");
 
-            if (error) {
-                throw error;
-            }
+            if (error) throw error;
 
             if (!data || data.length === 0) {
                 throw new Error("No order was updated. Check database permissions.");
             }
 
-            // Replace old items with the edited item list.
             const { error: deleteError } = await db
                 .from("order_items")
                 .delete()
                 .eq("order_id", id);
 
-            if (deleteError) {
-                throw deleteError;
-            }
+            if (deleteError) throw deleteError;
 
         } else {
             const { data, error } = await db
@@ -1087,9 +1088,7 @@ $("form").onsubmit = async event => {
                 .select("id")
                 .single();
 
-            if (error) {
-                throw error;
-            }
+            if (error) throw error;
 
             if (!data) {
                 throw new Error("Order was not created.");
@@ -1098,7 +1097,6 @@ $("form").onsubmit = async event => {
             orderId = data.id;
         }
 
-        // Save all individual order items.
         const itemPayload = items.map(item => ({
             order_id: orderId,
             type: item.type,
@@ -1111,14 +1109,13 @@ $("form").onsubmit = async event => {
             .from("order_items")
             .insert(itemPayload);
 
-        if (itemError) {
-            throw itemError;
-        }
+        if (itemError) throw itemError;
 
         modal.close();
 
         toast(id ? "Order updated!" : "Order saved!");
 
+        // Immediately reload the complete order and item records.
         await loadOrders();
 
     } catch (error) {
@@ -1195,9 +1192,7 @@ $("rows").onclick = async event => {
                 .eq("id", order.id)
                 .select();
 
-            if (error) {
-                throw error;
-            }
+            if (error) throw error;
 
             if (!data || data.length === 0) {
                 throw new Error("No order was deleted. Check database permissions.");
@@ -1264,7 +1259,7 @@ $("export").onclick = () => {
             ? items.map(item =>
                 `${getItemLabel(item.type)} x ${item.quantity} (${money(item.unit_price)} each)`
             ).join("; ")
-            : `${order.type || ""} x ${order.quantity || 0}`;
+            : `${getItemLabel(order.type || "")} x ${order.quantity || 0}`;
 
         rows.push([
             order.order_no,
